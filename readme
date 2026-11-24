@@ -39,4 +39,3 @@ Abra `http://localhost:3000`. Configure `DEEPSEEK_API_KEY` no `.env.local` para 
 Veja o [README técnico](helio/README.md) para os requisitos de Node.js, a configuração do Google Calendar, o mapa do código e os comandos de teste.
 
 *O mascote do Hélio é uma pixel art original criada para o projeto.*
-````
