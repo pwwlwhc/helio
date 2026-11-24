@@ -1,0 +1,32 @@
+[
+  {
+    "file": "cronograma.md",
+    "referenceDate": "2026-11-24",
+    "timeZone": "America/Sao_Paulo",
+    "context": {"year":2026,"semester":"2","subject":"Álgebra linear"},
+    "expected": [
+      {"aliases":["Prova de matrizes","Prova de matrizes de álgebra linear"],"date":"2026-09-10","startTime":"14:00"},
+      {"aliases":["Entrega de exercícios","Entrega dos exercícios","Exercícios de Álgebra Linear"],"date":"2026-10-20","dueTime":"18:00"}
+    ]
+  },
+  {
+    "file": "cronograma.txt",
+    "referenceDate": "2026-11-24",
+    "timeZone": "America/Sao_Paulo",
+    "context": {"year":2026,"semester":"2","subject":"Física"},
+    "expected": [
+      {"aliases":["Seminário de óptica","Seminário sobre óptica"],"date":"2026-11-05","startTime":"10:00"},
+      {"aliases":["Entrega do relatório de laboratório","Relatório de laboratório"],"date":"2026-11-19","dueTime":null}
+    ]
+  },
+  {
+    "file": "cronograma.pdf",
+    "referenceDate": "2026-11-24",
+    "timeZone": "America/Sao_Paulo",
+    "context": {"year":2026,"semester":"2","subject":"Estatística"},
+    "expected": [
+      {"aliases":["Prova de estatística","Prova de estatística às 14h"],"date":"2026-09-12","startTime":"14:00"},
+      {"aliases":["Entrega do projeto","Entrega do projeto de estatística"],"date":"2026-10-19","dueTime":"18:00"}
+    ]
+  }
+]
