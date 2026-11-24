@@ -54,7 +54,7 @@ Cada compromisso tem ID, título, descrição opcional, data civil `AAAA-MM-DD`,
 - Hoje e amanhã usam a data civil de `APP_TIMEZONE`. Um dia da semana isolado significa a próxima ocorrência, incluindo hoje. “Próxima sexta” significa a primeira sexta estritamente depois de hoje.
 - Se o texto omite o ano, usa-se o ano corrente quando dia e mês ainda não passaram, ou o próximo ano. Datas inexistentes e conflitos entre data e dia da semana são sinalizados para revisão.
 - O LLM identifica referências semânticas. O código resolve as referências relativas e valida datas, horários, ordem início/fim e presença literal do trecho. Ambiguidades retornadas pelo modelo exigem revisão explícita.
-- Um compromisso com data e horário desconhecido pode ser confirmado como “Horário a definir”. A grade o mostra no dia correspondente com essa indicação. Um prazo sem hora é válido e aparece na faixa de dia inteiro da grade, preservando o tipo prazo. Não se presume duração de eventos.
+- Um compromisso com data e sem horário pode ser confirmado. A grade o mostra no dia correspondente, com horário apenas quando informado. Um prazo sem hora é válido e aparece na faixa de dia inteiro da grade, preservando o tipo prazo. Não se presume duração de eventos.
 - A agenda usa datas e horas civis no fuso da aplicação como rótulos. Ela não converte os horários para o fuso do navegador. A detecção inicial de duplicatas compara título, data, horários, tipo, fuso, categoria, local e descrição, com normalização de texto.
 
 ## Verificações e limites
@@ -73,9 +73,9 @@ PDF, OCR, Google Calendar, OAuth e armazenamento externo estão fora das duas fa
 
 ## Documentos
 
-Na aba **Enviar documento**, selecione ou arraste um PDF com camada de texto, TXT ou Markdown em UTF-8. Abra **Contexto acadêmico opcional** para informar ano, semestre, disciplina ou observações. Clique em **Identificar compromissos**. Revise a evidência e as pendências antes de confirmar. Com uma chave configurada, o envio pode consumir créditos da DeepSeek.
+Na aba **Enviar documento**, selecione ou arraste um PDF com camada de texto, TXT ou Markdown em UTF-8. Clique em **Identificar compromissos**. Escolha quais grupos encontrados quer revisar, como aulas, provas ou entregas. Revise a evidência e as pendências antes de confirmar. Depois de salvar um item com tag, você pode aplicá-la aos rascunhos restantes daquele envio. Com uma chave configurada, o envio pode consumir créditos da DeepSeek.
 
-Para testar com um PDF real, use um plano de ensino com texto selecionável e compare os rascunhos com as páginas exibidas. O PDF sintético [`cronograma.pdf`](tests/fixtures/cronograma.pdf) inclui duas páginas, uma prova, uma entrega e uma data de publicação. Use o ano de referência 2026 e o 2º semestre. Se quiser testar a leitura local sem consumir créditos, use `npm test`. O teste lê esse PDF de verdade e simula somente o provedor.
+Para testar com um PDF real, use um plano de ensino com texto selecionável e compare os rascunhos com as páginas exibidas. O PDF sintético [`cronograma.pdf`](tests/fixtures/cronograma.pdf) inclui duas páginas, uma prova, uma entrega e uma data de publicação. Se o ano de uma data não puder ser identificado, preencha a data na revisão. Se quiser testar a leitura local sem consumir créditos, use `npm test`. O teste lê esse PDF de verdade e simula somente o provedor.
 
 ```text
 Upload multipart → validação e leitura local → texto por página
@@ -90,9 +90,11 @@ Upload multipart → validação e leitura local → texto por página
 | `DOCUMENT_MAX_CHARACTERS` | 60.000 | 160.000 |
 | `DOCUMENT_MAX_CALLS` | 12 | 30 |
 
-O servidor valida o tamanho durante a leitura do formulário, confere a assinatura do PDF ou decodifica UTF-8 estrito. O PDF.js extrai apenas texto. Linhas e separações de colunas são reconstruídas por posição quando possível. Tabelas complexas, colunas em ordem incomum e PDFs digitalizados podem exigir um arquivo mais simples. PDFs sem texto, corrompidos ou criptografados recebem mensagens específicas. Quando só algumas páginas não têm texto, a interface informa quais foram puladas.
+O servidor valida o tamanho durante a leitura do formulário, confere a assinatura do PDF ou decodifica UTF-8 estrito. O PDF.js extrai apenas texto. Para tabelas reconhecidas, as linhas e colunas são reconstruídas pelas coordenadas dos trechos no PDF. Para os demais documentos, vale a ordem de leitura do extrator. Tabelas complexas, colunas em ordem incomum e PDFs digitalizados podem exigir um arquivo mais simples. PDFs sem texto, corrompidos ou criptografados recebem mensagens específicas. Quando só algumas páginas não têm texto, a interface informa quais foram puladas.
 
-A unidade inicial de processamento é a página do PDF ou o arquivo inteiro para TXT e Markdown. Blocos de até 3.200 caracteres preferem limites de linha ou palavra e se sobrepõem em até 220 caracteres. Um cabeçalho disponível é enviado como contexto separado. O modelo informa quando identifica mais de oito itens em um bloco. O servidor subdivide o trecho se houver orçamento e mantém os rascunhos já validados. Excesso de texto ou páginas interrompe o processamento antes da inferência. Limite de chamadas, falhas por bloco e resultados incompletos aparecem na interface sem descartar os rascunhos válidos.
+A unidade inicial de processamento é a página do PDF ou o arquivo inteiro para TXT e Markdown. Cronogramas tabulares reconhecidos geram blocos de até oito linhas datadas com conteúdo, sem sobreposição durante a divisão. O servidor verifica se a evidência está na linha e se os horários retornados aparecem no texto. Blocos de prosa preferem limites de linha ou palavra e usam sobreposição de até 220 caracteres na divisão inicial. Um cabeçalho disponível é enviado separadamente.
+
+Ao detectar excesso de itens ou truncamento da resposta do modelo, o servidor subdivide o bloco dentro do orçamento de chamadas. Se as duas partes estiverem completas, o servidor usa os resultados das partes. Se uma parte falhar, tenta preservar os rascunhos do bloco original cuja evidência estiver na parte incompleta. Limites de chamadas, o orçamento de 90 segundos para inferência e respostas incompletas geram avisos na interface. O modelo para documentos usa temperatura zero no modo sem raciocínio. As configurações do fluxo de texto livre permanecem próprias.
 
 As fontes documentais são opcionais no contrato de compromissos já armazenados. Cada evidência contém arquivo, página quando verificável, trecho e indicador de verificação literal. Trechos ausentes no texto extraído exigem revisão explícita e não recebem página presumida. O arquivo binário é processado em memória e não é salvo nem enviado ao modelo. A agenda local guarda apenas os compromissos confirmados e suas evidências, que podem conter informações do documento.
 
@@ -109,3 +111,14 @@ Execute esse comando somente quando quiser autorizar chamadas pagas. Ele carrega
 A comparação é um pareamento um a um por alias de título, após normalizar caixa, acentos e pontuação. Se vários resultados têm o mesmo alias, o script prefere data e horários rotulados corretos para desempatar. Precisão é a proporção dos resultados pareados entre os extraídos. Recall é a proporção dos resultados pareados entre os esperados. Acurácia de datas e horários considera apenas os pares e os campos rotulados, incluindo ausência explícita. Um resultado sem par conta como falso positivo e candidato a compromisso inventado. É preciso revisão manual para distinguir invenções de paráfrases ausentes na lista de aliases. A evidência documental não verificada é contada separadamente.
 
 O relatório indica casos parciais ou com falha, contagens por caso, latência ponta a ponta (p50 e p95 agregados) e tokens de entrada e saída quando o provedor os reporta. Para casos sem resposta, itens esperados contam como falsos negativos. Os resultados dos testes com mocks não medem a precisão da DeepSeek.
+
+
+### Repetir a avaliação do cronograma de Algoritmos I
+
+O arquivo PDF real fica fora do Git. Para usar os 31 itens rotulados e repetir a mesma extração de 2 a 5 vezes, execute somente com autorização para chamadas pagas:
+
+```bash
+HELIO_ALLOW_PAID_EVAL=1 HELIO_EVAL_PDF="$HOME/Downloads/cronograma_alg1_2026-2.pdf" HELIO_EVAL_REPEATS=3 npm run eval:llm
+```
+
+Nesse modo, a identidade esperada é página, linha visual reconstruída e categoria. A data e os horários são avaliados separadamente. O relatório também calcula F1, duplicatas residuais, candidatos inventados, chamadas por execução e similaridade de Jaccard entre pares de execuções, com base em linha, categoria, data e horários. Candidatos não pareados precisam de inspeção manual. O gabarito corresponde ao PDF específico, e o código de extração não depende dele.

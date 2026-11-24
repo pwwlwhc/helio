@@ -55,7 +55,7 @@ describe("política de datas e revisão", () => {
     expect(confirmationIssues(unknown)).toEqual([]);
     expect(confirmationIssues({ ...unknown, date: null })).toContain("Informe a data.");
     expect(calendarEvent(unknown)).toMatchObject({
-      start: "2026-11-25", extendedProps: { kind: "unknown" },
+      start: "2026-11-25", allDay: true,
     });
     expect(confirmationIssues(reversed)).toContain("O fim deve ser depois do início, no mesmo dia.");
     expect(confirmationIssues(ambiguous)).toContain("Pode ser de manhã ou à noite.");

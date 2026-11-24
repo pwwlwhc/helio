@@ -23,22 +23,26 @@ export default function CalendarView({
   const clearDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (focus) calendar.current?.getApi().gotoDate(focus.date);
+    if (!focus) return;
+    const frame = requestAnimationFrame(() => calendar.current?.getApi().gotoDate(focus.date));
+    return () => cancelAnimationFrame(frame);
   }, [focus]);
 
   return (
     <section className="calendar-panel" aria-labelledby="calendar-heading">
       <div className="calendar-heading">
         <h2 id="calendar-heading">Minha agenda</h2>
-        <span>{events.length} {events.length === 1 ? "compromisso" : "compromissos"}</span>
+        <div className="calendar-heading-actions">
+          <span>{events.length} {events.length === 1 ? "compromisso" : "compromissos"}</span>
+          <details className="calendar-management" ref={management}>
+            <summary>Gerenciar agenda</summary>
+            <button className="danger" type="button" disabled={!events.length}
+              onClick={() => clearDialog.current?.showModal()}>
+              Limpar todos os compromissos
+            </button>
+          </details>
+        </div>
       </div>
-      <details className="calendar-management" ref={management}>
-        <summary>Gerenciar agenda</summary>
-        <button className="danger" type="button" disabled={!events.length}
-          onClick={() => clearDialog.current?.showModal()}>
-          Limpar todos os compromissos
-        </button>
-      </details>
       <dialog ref={clearDialog} aria-labelledby="clear-calendar-heading" aria-describedby="clear-calendar-description">
         <h2 id="clear-calendar-heading">Limpar todos os compromissos?</h2>
         <p id="clear-calendar-description">
@@ -82,7 +86,6 @@ export default function CalendarView({
               {timeText}
             </div>}
             <div>{event.title}</div>
-            {event.extendedProps.kind === "unknown" && <div>Horário a definir</div>}
           </div>
         )}
         eventClick={({ event }) => onSelect(event.id)}

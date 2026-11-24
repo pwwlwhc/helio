@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import DocumentInput from "./DocumentInput";
 import CalendarView from "@/components/calendar/CalendarView";
+import HelioMascot, { type DocumentMascotActivity, type MascotState } from "@/components/mascot/HelioMascot";
 import EventEditor from "@/components/events/EventEditor";
 import { confirmationIssues, duplicateOf } from "@/lib/events/appointments";
 import { maxInput, organizeResult, type Appointment } from "@/lib/events/schema";
 import { calendarStorageKey, readCalendar, writeCalendar } from "@/lib/storage/calendar-storage";
 
+const CELEBRATION_DURATION_MS = 2_200;
+
 export default function Organizer({ today, documentMaxBytes }: { today: string; documentMaxBytes: number }) {
   const [mode, setMode] = useState<"text" | "document">("text");
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<Appointment[]>([]);
+  const [documentBatches, setDocumentBatches] = useState<{ fileName: string; ids: string[] }[]>([]);
   const [confirmed, setConfirmed] = useState<Appointment[]>([]);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [focus, setFocus] = useState<{ date: string } | null>(null);
@@ -19,6 +23,9 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [documentState, setDocumentState] = useState<Exclude<DocumentMascotActivity, "success">>("idle");
+  const [celebration, setCelebration] = useState<number | null>(null);
+  const celebrationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const sending = useRef(false);
   const modal = useRef<HTMLDialogElement>(null);
@@ -45,6 +52,38 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
     if (!editing && modal.current?.open) modal.current.close();
   }, [editing]);
 
+  useEffect(() => () => clearTimeout(celebrationTimer.current), []);
+
+  const mascotState: MascotState = documentState === "processing"
+    ? "document-processing"
+    : busy ? "processing"
+    : storageError || (mode === "text" ? error : documentState === "error")
+      ? "error"
+      : celebration !== null ? "success" : "idle";
+
+  function stopCelebration() {
+    clearTimeout(celebrationTimer.current);
+    setCelebration(null);
+  }
+
+  function celebrate() {
+    clearTimeout(celebrationTimer.current);
+    setCelebration((current) => (current ?? 0) + 1);
+    celebrationTimer.current = setTimeout(() => setCelebration(null), CELEBRATION_DURATION_MS);
+  }
+
+  function handleDocumentActivity(state: DocumentMascotActivity) {
+    if (state === "success") {
+      setDocumentState("idle");
+      celebrate();
+    } else {
+      if (state === "processing" || state === "error") stopCelebration();
+      setDocumentState(state);
+    }
+  }
+
+  const tagSuggestionsId = useId();
+  const savedTags = [...new Set(confirmed.flatMap((event) => event.subjectCode ? [event.subjectCode] : []))].sort();
   const pending = drafts.filter((draft) => draft.status === "pending");
   const valid = (event: Appointment) => !confirmationIssues(event).length && !duplicateOf(event, confirmed);
 
@@ -53,6 +92,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
     if (!text.trim() || sending.current) return;
 
     sending.current = true;
+    stopCelebration();
     setBusy(true);
     setNotice("");
     setError("");
@@ -69,6 +109,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
       const result = organizeResult.parse(body);
       setDrafts((current) => [...current.filter((event) => event.status === "pending"), ...result.events]);
       setText("");
+      if (result.events.length) celebrate();
       setNotice(result.events.length ? "Revise os compromissos encontrados." : "Nenhum compromisso identificado.");
     } catch {
       setError("Não foi possível processar a solicitação. Tente novamente.");
@@ -107,6 +148,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
     const ids = new Set(added.map((event) => event.id));
     setDrafts((current) => current.map((event) => ids.has(event.id) ? { ...event, status: "confirmed" } : event));
     setNotice(added.length ? `${added.length} ${added.length === 1 ? "compromisso confirmado" : "compromissos confirmados"}.` : "Nenhum compromisso válido para adicionar.");
+    if (added.length) celebrate();
     const date = added[0]?.date;
     if (date) setFocus({ date });
   }
@@ -151,25 +193,42 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
   return (
     <div className="app-shell">
       <header className="brand-bar">
-        <div className="brand"><span className="brand-sun" aria-hidden="true" /><h1>Hélio</h1></div>
+        <div className="brand"><HelioMascot key={mascotState === "success" ? celebration : 0} state={mascotState} size="brand" /><h1>Hélio</h1></div>
         <span className="brand-caption">Agenda pessoal</span>
       </header>
       <main className="workspace">
         <section className="assistant-panel" aria-labelledby="assistant-heading">
-          <h2 id="assistant-heading">Organize seus compromissos</h2>
-          <p className="intro">Escreva o que vem pela frente. Revise as sugestões do Hélio antes de adicioná-las à agenda.</p>
+          <div className="assistant-intro">
+            <div>
+              <h2 id="assistant-heading">Organize seus compromissos</h2>
+              <p className="intro">Escreva o que vem pela frente. Revise as sugestões do Hélio antes de adicioná-las à agenda.</p>
+            </div>
+            <HelioMascot key={mascotState === "success" ? celebration : 0} state={mascotState} size="assistant" />
+          </div>
           <div className="input-modes" role="group" aria-label="Modalidade de entrada">
             <button type="button" aria-pressed={mode === "text"} onClick={() => setMode("text")}>Escrever</button>
             <button type="button" aria-pressed={mode === "document"} onClick={() => setMode("document")}>Enviar documento</button>
           </div>
           <div hidden={mode !== "document"}>
-            <DocumentInput maxBytes={documentMaxBytes} onResult={(events) => {
-              setDrafts((current) => [...current.filter((event) => event.status === "pending"), ...events]);
+            <DocumentInput maxBytes={documentMaxBytes} onActivity={handleDocumentActivity} onResult={(events, fileName) => {
+              const fresh: Appointment[] = [];
+              for (const event of events) {
+                const existing = [...confirmed, ...pending, ...fresh];
+                if (!existing.some((item) => item.id === event.id) && !duplicateOf(event, existing)) {
+                  fresh.push(event);
+                }
+              }
+              if (!fresh.length) {
+                setNotice("Os compromissos deste envio já estão na agenda ou em revisão.");
+                return;
+              }
+              setDocumentBatches((current) => [...current, { fileName, ids: fresh.map((event) => event.id) }]);
+              setDrafts((current) => [...current.filter((event) => event.status === "pending"), ...fresh]);
             }} />
           </div>
           <form hidden={mode !== "text"} onSubmit={submit} aria-busy={busy}>
             <label htmlFor="request">O que você quer organizar?</label>
-            <textarea id="request" rows={5} value={text} maxLength={maxInput} required disabled={busy}
+            <textarea id="request" rows={4} value={text} maxLength={maxInput} required disabled={busy}
               placeholder="Ex.: Tenho reunião amanhã às 10h e dentista às 16h."
               onChange={(event) => setText(event.target.value)} />
             <button className="primary submit" disabled={busy || !text.trim()}>
@@ -189,7 +248,21 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
                 Confirmar válidos
               </button>
             </div>
-            <div className="review-list">{pending.map((event) => <EventEditor key={event.id} event={event} duplicate={duplicateOf(event, confirmed)}
+            {documentBatches.map(({ fileName, ids }) => {
+              const tagged = confirmed.find((event) => event.subjectCode && ids.includes(event.id));
+              const tag = tagged?.subjectCode;
+              if (!tag || !pending.some((event) => ids.includes(event.id) && event.subjectCode !== tag)) return null;
+
+              return <div className="document-tag-action" key={ids[0]}>
+                <span>{fileName}</span>
+                <button className="secondary" type="button" onClick={() => setDrafts((current) => current.map((event) =>
+                  event.status === "pending" && ids.includes(event.id)
+                    ? { ...event, subjectCode: tag, color: event.color ?? tagged.color }
+                    : event,
+                ))}>Usar {tag} nos demais deste envio</button>
+              </div>;
+            })}
+            <div className="review-list">{pending.map((event) => <EventEditor key={event.id} event={event} tagSuggestionsId={tagSuggestionsId} duplicate={duplicateOf(event, confirmed)}
               onChange={(updated) => setDrafts((current) => current.map((item) => item.id === updated.id ? updated : item))}
               onSave={() => confirm([event])}
               onDiscard={() => setDrafts((current) => current.map((item) =>
@@ -200,13 +273,16 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
         <CalendarView events={confirmed} today={today} focus={focus} onSelect={openEvent}
           onClear={clearCalendar} storageError={storageError} />
       </main>
+      <datalist id={tagSuggestionsId}>
+        {savedTags.map((tag) => <option key={tag} value={tag} />)}
+      </datalist>
       <dialog ref={modal} aria-labelledby="details-heading" onClose={() => setEditing(null)}>
         {editing && <>
           <div className="review-heading">
             <h2 id="details-heading">Detalhes do compromisso</h2>
             <button className="secondary" type="button" onClick={() => setEditing(null)}>Fechar</button>
           </div>
-          <EventEditor key={editing.id} event={editing} onChange={setEditing}
+          <EventEditor key={editing.id} event={editing} tagSuggestionsId={tagSuggestionsId} onChange={setEditing}
             onSave={() => saveEvent(editing)} duplicate={duplicateOf(editing, confirmed)} />
           {storageError && <p role="alert">{storageError}</p>}
           {confirmDelete ? <div className="event-actions delete-actions">

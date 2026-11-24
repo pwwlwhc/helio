@@ -3,7 +3,7 @@ import { clockTime, resolveDate } from "../dates/calendar-date";
 import { categories, eventColors, eventSchema, maxEvents, subjectCodeSchema, type Appointment, type EventColor, type Extraction } from "./schema";
 
 const categoryColors: Record<Appointment["category"], EventColor> = {
-  exam: "terracotta", academic: "purple", meeting: "blue", personal: "pink",
+  exam: "terracotta", academic: "purple", class: "blue", meeting: "blue", personal: "pink",
   study: "green", deadline: "gold", other: "graphite",
 };
 
@@ -115,13 +115,53 @@ export function confirmationIssues(event: Appointment): string[] {
   return issues;
 }
 
+function comparableText(value: string) {
+  return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+export function distinctDocumentRows(first: Appointment, second: Appointment): boolean {
+  return Boolean(first.documentSources?.some((left) => left.verified && left.line !== undefined &&
+    second.documentSources?.some((right) => right.verified && right.line !== undefined &&
+      left.fileName === right.fileName && left.page === right.page && left.line !== right.line)));
+}
+
+export function sameDocumentAppointment(first: Appointment, second: Appointment): boolean {
+  if (distinctDocumentRows(first, second) || first.date !== second.date || first.kind !== second.kind || first.timeZone !== second.timeZone ||
+      first.startTime !== second.startTime || first.dueTime !== second.dueTime ||
+      (first.endTime && second.endTime && first.endTime !== second.endTime) ||
+      (first.location && second.location && comparableText(first.location) !== comparableText(second.location))) {
+    return false;
+  }
+
+  const a = comparableText(first.title);
+  const b = comparableText(second.title);
+  const titlesMatch = a === b || (
+    a.length >= 5 && b.length >= 5 &&
+    JSON.stringify(a.match(/\d+/g)) === JSON.stringify(b.match(/\d+/g)) &&
+    (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `))
+  );
+  if (!titlesMatch) return false;
+
+  return Boolean(first.documentSources?.some((left) => left.verified &&
+    second.documentSources?.some((right) => {
+      if (!right.verified || left.fileName !== right.fileName) return false;
+      const excerptA = comparableText(left.excerpt);
+      const excerptB = comparableText(right.excerpt);
+      if (!excerptA || !excerptB) return false;
+      if (excerptA === excerptB) return first.date !== null || left.page === right.page;
+      return left.page === right.page && Math.min(excerptA.length, excerptB.length) >= 12 &&
+        (` ${excerptA} `.includes(` ${excerptB} `) || ` ${excerptB} `.includes(` ${excerptA} `));
+    })));
+}
+
 export function duplicateOf(event: Appointment, confirmed: Appointment[]): boolean {
   const normalize = (value: string | null) => (value ?? "").normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
   const key = (item: Appointment) => JSON.stringify([
     normalize(item.title), item.subjectCode, item.date, item.startTime, item.endTime, item.dueTime, item.kind,
     item.timeZone, item.category, normalize(item.location), normalize(item.description),
   ]);
-  return confirmed.some((item) => item.id !== event.id && key(item) === key(event));
+  return confirmed.some((item) => item.id !== event.id && !distinctDocumentRows(event, item) && (key(item) === key(event) || sameDocumentAppointment(event, item)));
 }
 
 export function calendarEvent(event: Appointment): EventInput {
@@ -132,7 +172,6 @@ export function calendarEvent(event: Appointment): EventInput {
     start: time ? `${event.date}T${time}:00` : event.date ?? undefined,
     end: event.kind === "timed" && event.endTime ? `${event.date}T${event.endTime}:00` : undefined,
     allDay: !time,
-    extendedProps: { kind: event.kind },
     color: eventColors[appointmentColor(event)].hex,
   };
 }

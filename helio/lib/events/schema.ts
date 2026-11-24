@@ -4,6 +4,7 @@ import { calendarDate, clockTime, dateReference } from "../dates/calendar-date";
 export const categories = {
   exam: "Prova",
   academic: "Trabalho acadêmico",
+  class: "Aula",
   meeting: "Reunião",
   personal: "Compromisso pessoal",
   study: "Estudo",
@@ -55,6 +56,7 @@ export const documentSourceSchema = z.strictObject({
   fileName: z.string().min(1).max(255),
   page: z.number().int().positive().nullable(),
   excerpt: z.string(),
+  line: z.number().int().positive().optional(),
   verified: z.boolean(),
 });
 

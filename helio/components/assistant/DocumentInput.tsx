@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
-import { acceptedDocuments, documentContext, documentResult } from "@/lib/documents/contracts";
-import { formatSubjectCode } from "@/lib/events/appointments";
+import { useRef, useState, type FormEvent } from "react";
+import { acceptedDocuments, documentResult } from "@/lib/documents/contracts";
+import type { DocumentMascotActivity } from "@/components/mascot/HelioMascot";
 import type { Appointment } from "@/lib/events/schema";
 
 function formatSize(bytes: number) {
@@ -11,70 +11,85 @@ function formatSize(bytes: number) {
     : `${(bytes / (1024 * 1024)).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} MB`;
 }
 
-export default function DocumentInput({ maxBytes, onResult }: {
+const groupNames: Record<Appointment["category"], [string, string]> = {
+  exam: ["prova", "provas"],
+  academic: ["trabalho acadêmico", "trabalhos acadêmicos"],
+  class: ["aula", "aulas"],
+  meeting: ["reunião", "reuniões"],
+  personal: ["compromisso pessoal", "compromissos pessoais"],
+  study: ["sessão de estudo", "sessões de estudo"],
+  deadline: ["prazo de entrega", "prazos de entrega"],
+  other: ["outro compromisso", "outros compromissos"],
+};
+
+export default function DocumentInput({ maxBytes, onActivity, onResult }: {
   maxBytes: number;
-  onResult: (events: Appointment[]) => void;
+  onActivity: (state: DocumentMascotActivity) => void;
+  onResult: (events: Appointment[], fileName: string) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [resultEvents, setResultEvents] = useState<Appointment[]>([]);
+  const [selectedGroups, setSelectedGroups] = useState<Appointment["category"][]>([]);
   const [count, setCount] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
-  const fileId = useId();
+  const chooseButton = useRef<HTMLButtonElement>(null);
+
+  const groupCounts = new Map<Appointment["category"], number>();
+  for (const event of resultEvents) {
+    groupCounts.set(event.category, (groupCounts.get(event.category) ?? 0) + 1);
+  }
+
+  function resetResult() {
+    setWarnings([]);
+    setCount(null);
+    setResultEvents([]);
+    setSelectedGroups([]);
+  }
 
   function choose(files: FileList | null) {
     if (!files?.length || sending.current) return;
-    setWarnings([]);
-    setCount(null);
+    resetResult();
     setError("");
     const selected = files[0];
     if (files.length !== 1 || !/\.(pdf|txt|md|markdown)$/i.test(selected.name) || !selected.size || selected.size > maxBytes) {
+      onActivity("error");
       setError(`Selecione um único PDF, TXT ou Markdown não vazio de até ${formatSize(maxBytes)}.`);
       return;
     }
+    onActivity("idle");
     setFile(selected);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file || sending.current) return;
-    const fields = new FormData(event.currentTarget);
-    const year = String(fields.get("year") ?? "");
-    const context = documentContext.safeParse({
-      year: year ? Number(year) : undefined,
-      semester: fields.get("semester") || undefined,
-      subject: fields.get("subject"),
-      subjectCode: formatSubjectCode(String(fields.get("subjectCode") ?? "")) || undefined,
-      notes: fields.get("notes"),
-    });
-    if (!context.success) {
-      setError("Confira o ano, o semestre e a sigla nos campos de contexto.");
-      return;
-    }
-
     const body = new FormData();
     body.set("file", file);
-    body.set("context", JSON.stringify(context.data));
     sending.current = true;
     setBusy(true);
-    setCount(null);
+    onActivity("processing");
+    resetResult();
     setError("");
-    setWarnings([]);
     try {
       const response = await fetch("/api/documents", { method: "POST", body });
       const result = await response.json();
       if (!response.ok) {
+        onActivity("error");
         setError(typeof result.error === "string" ? result.error : "Não foi possível processar o documento.");
         return;
       }
       const { events, warnings } = documentResult.parse(result);
       setWarnings(warnings);
       setCount(events.length);
-      onResult(events);
+      setResultEvents(events);
+      onActivity(events.length ? "success" : warnings.length ? "error" : "idle");
     } catch {
+      onActivity("error");
       setError("Não foi possível processar o documento. Tente novamente.");
     } finally {
       sending.current = false;
@@ -89,33 +104,26 @@ export default function DocumentInput({ maxBytes, onResult }: {
           onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={(event) => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files); }}>
-          <label htmlFor={fileId}>Selecione ou arraste um documento</label>
+          <p className="document-drop-title">Selecione ou arraste um documento</p>
           <p>PDF com texto, TXT ou Markdown · até {formatSize(maxBytes)}</p>
-          <input id={fileId} ref={input} type="file" accept={acceptedDocuments} onChange={(event) => {
+          <input hidden ref={input} type="file" accept={acceptedDocuments} aria-label="Arquivo do documento" onChange={(event) => {
             choose(event.target.files);
             event.target.value = "";
           }} />
+          <button ref={chooseButton} className="secondary" type="button" onClick={() => input.current?.click()}>
+            {file ? "Trocar arquivo" : "Selecionar arquivo"}
+          </button>
         </div>
         {file && <div className="document-file">
           <span><strong>{file.name}</strong><br />{formatSize(file.size)}</span>
           <button className="secondary" type="button" onClick={() => {
             setFile(null);
+            onActivity("idle");
             setError("");
-            setWarnings([]);
-            setCount(null);
-            input.current?.focus();
+            resetResult();
+            chooseButton.current?.focus();
           }}>Remover</button>
         </div>}
-        <details className="document-context">
-          <summary>Contexto acadêmico opcional</summary>
-          <div className="event-fields">
-            <label>Ano de referência<input name="year" type="number" min={1900} max={2200} placeholder="2026" /></label>
-            <label>Semestre<select name="semester"><option value="">Selecione</option><option value="1">1º semestre</option><option value="2">2º semestre</option></select></label>
-            <label>Disciplina<input name="subject" maxLength={120} /></label>
-            <label>Sigla da matéria<input name="subjectCode" maxLength={16} placeholder="ALG" /></label>
-            <label className="wide">Contexto adicional<textarea name="notes" rows={2} maxLength={500} /></label>
-          </div>
-        </details>
         <button className="primary submit" disabled={busy || !file}>{busy ? "Processando documento…" : "Identificar compromissos"}</button>
       </fieldset>
       <div className="feedback">
@@ -126,6 +134,29 @@ export default function DocumentInput({ maxBytes, onResult }: {
           {warnings.map((warning) => <li key={warning}>{warning}</li>)}
         </ul>}
       </div>
+      {resultEvents.length > 0 && (
+        <fieldset className="document-groups">
+          <legend>Quais grupos você quer revisar?</legend>
+          {[...groupCounts].map(([category, total]) => (
+            <label key={category}>
+              <input type="checkbox" checked={selectedGroups.includes(category)} onChange={(event) => {
+                const checked = event.target.checked;
+                setSelectedGroups((current) => checked ? [...current, category] : current.filter((item) => item !== category));
+              }} />
+              {total} {groupNames[category][total === 1 ? 0 : 1]}
+            </label>
+          ))}
+          <div className="event-actions">
+            <button className="secondary" type="button" onClick={() => setSelectedGroups([...groupCounts.keys()])}>Selecionar todos</button>
+            <button className="primary" type="button" disabled={!selectedGroups.length} onClick={() => {
+              if (!file) return;
+              onResult(resultEvents.filter((event) => selectedGroups.includes(event.category)), file.name);
+              setResultEvents([]);
+              setSelectedGroups([]);
+            }}>Revisar selecionados</button>
+          </div>
+        </fieldset>
+      )}
     </form>
   );
 }

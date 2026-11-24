@@ -23,13 +23,13 @@ export function referenceContext({
   }
 }
 
-export function structuredOutput<Schema extends z.ZodType>(schema: Schema, instructions: string) {
+export function structuredOutput<Schema extends z.ZodType>(schema: Schema, instructions: string, temperature?: number) {
   const jsonSchema = z.toJSONSchema(schema, { target: "draft-7" });
   delete jsonSchema.$schema;
   return async (input: object, options: OrganizeOptions): Promise<z.output<Schema>> => {
     const output = await (options.provider ?? configuredProvider()).generate({
       instructions, input: JSON.stringify(input), schema: jsonSchema,
-      signal: options.signal, onUsage: options.onUsage,
+      signal: options.signal, onUsage: options.onUsage, temperature,
     });
     return validateOutput(() => schema.parse(JSON.parse(output)));
   };

@@ -7,6 +7,7 @@ type StructuredRequest = {
   input: string;
   schema: Record<string, unknown>;
   signal?: AbortSignal;
+  temperature?: number;
   onUsage?: (usage: TokenUsage) => void;
 };
 
@@ -14,7 +15,7 @@ export interface StructuredProvider {
   generate(request: StructuredRequest): Promise<string>;
 }
 
-type Failure = "configuration" | "unavailable" | "timeout" | "invalid_output" | "refused";
+type Failure = "configuration" | "unavailable" | "timeout" | "invalid_output" | "truncated" | "refused";
 
 export class ExtractionError extends Error {
   constructor(public readonly code: Failure) {
@@ -34,7 +35,7 @@ export function configuredProvider(): StructuredProvider {
   const client = new OpenAI({ baseURL, apiKey, timeout: 20_000, maxRetries: 0, logLevel: "off" });
 
   return {
-    async generate({ instructions, input, schema, signal, onUsage }) {
+    async generate({ instructions, input, schema, signal, onUsage, temperature }) {
       const start = performance.now();
       let usage: TokenUsage | undefined;
       let outcome: Failure | "completed" = "completed";
@@ -46,6 +47,7 @@ export function configuredProvider(): StructuredProvider {
           reasoning: { effort: "none" },
           store: false,
           max_output_tokens: 2400,
+          temperature,
           text: { format: { type: "json_schema", name: "appointments", schema } },
         }, { signal });
 
@@ -55,6 +57,7 @@ export function configuredProvider(): StructuredProvider {
           item.type === "message" && item.content.some((part) => part.type === "refusal"),
         );
         if (refused || response.incomplete_details?.reason === "content_filter") throw new ExtractionError("refused");
+        if (response.incomplete_details?.reason === "max_output_tokens") throw new ExtractionError("truncated");
         if (response.status === "failed") throw new ExtractionError("unavailable");
         const incomplete = response.output?.some((item) => item.type === "message" && item.status !== "completed");
         if (response.status !== "completed" || incomplete || !response.output_text?.trim()) {

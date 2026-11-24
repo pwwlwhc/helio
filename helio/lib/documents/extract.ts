@@ -1,9 +1,29 @@
+import { scheduleRows } from "./schedule";
 import { DocumentError } from "./limits";
 
 export type DocumentPage = { page: number | null; text: string };
 
 function normalize(text: string) {
   return text.normalize("NFC").replace(/\r\n?/g, "\n").trim();
+}
+
+type PositionedText = { text: string; x: number; y: number; width: number };
+
+function visualRows(items: PositionedText[]): string {
+  const rows: { baseline: number; items: PositionedText[] }[] = [];
+  for (const item of items.sort((first, second) => second.y - first.y || first.x - second.x)) {
+    const current = rows.at(-1);
+    if (current && Math.abs(item.y - current.baseline) <= 2) current.items.push(item);
+    else rows.push({ baseline: item.y, items: [item] });
+  }
+  return rows.map(({ items }) => {
+    let right: number | undefined;
+    return items.sort((first, second) => first.x - second.x).map((item) => {
+      const separator = right === undefined ? "" : item.x - right > 12 ? " | " : " ";
+      right = item.x + item.width;
+      return separator + item.text;
+    }).join("");
+  }).join("\n");
 }
 
 function tooMuchText(): never {
@@ -62,6 +82,7 @@ export async function extractDocument(
       const page = await pdf.getPage(index);
       const reader = page.streamTextContent().getReader();
       const pieces: string[] = [];
+      const positioned: PositionedText[] = [];
       let previousY: number | undefined;
       let previousRight: number | undefined;
       let lineEnded = true;
@@ -73,6 +94,7 @@ export async function extractDocument(
             if (!("str" in item)) continue;
             const x = item.transform[4];
             const y = item.transform[5];
+            if (item.str.trim()) positioned.push({ text: item.str.trim(), x, y, width: item.width });
             const separator = lineEnded ? "" : previousY !== undefined && Math.abs(y - previousY) > 2
               ? "\n" : previousRight !== undefined && x - previousRight > 12 ? " | " : " ";
             const piece = separator + item.str + (item.hasEOL ? "\n" : "");
@@ -88,7 +110,14 @@ export async function extractDocument(
         reader.releaseLock();
         page.cleanup();
       }
-      pages.push({ page: index, text: normalize(pieces.join("")) });
+      const streamText = normalize(pieces.join(""));
+      const layoutText = normalize(visualRows(positioned));
+      const layoutRows = scheduleRows(layoutText);
+      const streamRows = scheduleRows(streamText);
+      const text = layoutRows?.length && layoutRows.length >= (streamRows?.length ?? 0) ? layoutText : streamText;
+      characters += Math.max(0, text.length - streamText.length);
+      if (characters > limits.characters) tooMuchText();
+      pages.push({ page: index, text });
     }
     if (!pages.some(({ text }) => text)) {
       throw new DocumentError(422, "O PDF não possui texto extraível. PDFs digitalizados ainda não são suportados.");

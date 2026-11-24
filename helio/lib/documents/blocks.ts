@@ -1,4 +1,12 @@
 import type { DocumentPage } from "./extract";
+import { maxEvents } from "../events/schema";
+import { scheduleRows, type ScheduleRow } from "./schedule";
+
+type DocumentBlock = DocumentPage & { heading: string; rows?: ScheduleRow[] };
+
+function rowBlock(block: DocumentBlock, rows: ScheduleRow[]): DocumentBlock {
+  return { ...block, rows, text: rows.map((row) => row.text).join("\n") };
+}
 
 export function splitPage(text: string, maxLength = 3200, overlap = 220): string[] {
   if (text.length <= maxLength) return text ? [text] : [];
@@ -30,15 +38,45 @@ export function bisectPage(text: string): [string, string] {
   const space = text.lastIndexOf(" ", middle);
   let cut = (line > middle - 100 ? line : space > middle - 100 ? space : middle) + 1;
   if (/[\uDC00-\uDFFF]/.test(text[cut])) cut++;
-  let overlapStart = Math.max(0, cut - 70);
+  let overlapStart = Math.max(0, cut);
   if (/[\uDC00-\uDFFF]/.test(text[overlapStart])) overlapStart--;
   return [text.slice(0, cut).trim(), text.slice(overlapStart).trim()];
 }
 
-export function documentBlocks(pages: DocumentPage[]) {
+export function splitBlock(block: DocumentBlock): DocumentBlock[] {
+  if (block.rows) {
+    if (block.rows.length < 2) return [];
+    const middle = Math.ceil(block.rows.length / 2);
+    return [rowBlock(block, block.rows.slice(0, middle)), rowBlock(block, block.rows.slice(middle))];
+  }
+  if (block.text.length < 160) return [];
+  const parts = bisectPage(block.text);
+  return parts.every((text) => text.length && text.length < block.text.length)
+    ? parts.map((text) => ({ ...block, text })) : [];
+}
+
+export function documentBlocks(pages: DocumentPage[]): DocumentBlock[] {
   return pages.flatMap(({ page, text }) => {
     const firstLine = text.split("\n", 1)[0];
     let heading = firstLine.length <= 160 ? firstLine : "";
+    const rows = scheduleRows(text);
+    if (rows) {
+      const result: DocumentBlock[] = [];
+      let group: ScheduleRow[] = [];
+      let size = 0;
+      for (const row of rows) {
+        if (group.length === maxEvents || (group.length && size + row.text.length + 1 > 3200)) {
+          result.push(rowBlock({ page, heading, text: "" }, group));
+          group = [];
+          size = 0;
+        }
+        group.push(row);
+        size += row.text.length + 1;
+      }
+      if (group.length) result.push(rowBlock({ page, heading, text: "" }, group));
+      return result;
+    }
+
     return splitPage(text).map((chunk) => {
       const contextHeading = heading;
       for (const line of chunk.split("\n")) {

@@ -12,6 +12,7 @@ const failures = {
   unavailable: [502, "A DeepSeek está indisponível ou recusou a conexão. Confira a configuração e tente novamente."],
   timeout: [504, "A DeepSeek demorou para responder. Tente novamente."],
   invalid_output: [502, "A DeepSeek retornou uma resposta vazia, incompleta ou inválida. Tente reformular o texto."],
+  truncated: [502, "A DeepSeek retornou uma resposta incompleta. Tente reduzir o texto."],
   refused: [422, "O modelo recusou essa solicitação. Revise e tente novamente."],
 } as const;
 

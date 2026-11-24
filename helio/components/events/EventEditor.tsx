@@ -5,20 +5,21 @@ import { appointmentColor, appointmentTitle, confirmationIssues, formatSubjectCo
 import { categories, eventColors, type Appointment, type EventColor } from "@/lib/events/schema";
 
 const kinds: Record<Appointment["kind"], string> = {
-  unknown: "Horário a definir",
+  unknown: "Sem horário",
   timed: "Com horário",
   all_day: "Dia inteiro",
   deadline: "Prazo de entrega",
 };
 
 export default function EventEditor({
-  event, onChange, onSave, onDiscard, duplicate,
+  event, onChange, onSave, onDiscard, duplicate, tagSuggestionsId,
 }: {
   event: Appointment;
   onChange: (event: Appointment) => void;
   onSave: () => void;
   onDiscard?: () => void;
   duplicate: boolean;
+  tagSuggestionsId: string;
 }) {
   const [expanded, setExpanded] = useState(event.status === "confirmed" || Boolean(event.ambiguity) || confirmationIssues(event).length > 0);
   const colorId = useId();
@@ -32,8 +33,7 @@ export default function EventEditor({
         <div>
           <h3>{appointmentTitle(event) || "Sem título"}</h3>
           <span>{categories[event.category]} · {event.date?.split("-").reverse().join("/") ?? "Data a definir"}
-            {event.startTime || event.dueTime ? ` · ${event.startTime || event.dueTime}` : ""}
-            {event.kind === "unknown" && " · Horário a definir"}</span>
+            {event.startTime || event.dueTime ? ` · ${event.startTime || event.dueTime}` : ""}</span>
         </div>
         <button className="secondary" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? "Recolher" : "Editar"}
@@ -41,7 +41,7 @@ export default function EventEditor({
       </div>
 
       <div className="event-fields">
-        <label>Tag (opcional)<input value={event.subjectCode ?? ""} maxLength={16} placeholder="Ex.: ALC"
+        <label>Tag (opcional)<input value={event.subjectCode ?? ""} list={tagSuggestionsId} maxLength={16} placeholder="Ex.: ALC"
           onChange={(e) => update({ subjectCode: formatSubjectCode(e.target.value) || undefined })} /></label>
         <div>
           <label htmlFor={colorId}>Cor</label>
