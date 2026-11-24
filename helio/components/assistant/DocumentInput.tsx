@@ -25,13 +25,14 @@ const groupNames: Record<Appointment["category"], [string, string]> = {
 export default function DocumentInput({ maxBytes, onActivity, onResult }: {
   maxBytes: number;
   onActivity: (state: DocumentMascotActivity) => void;
-  onResult: (events: Appointment[], fileName: string) => void;
+  onResult: (events: Appointment[], fileName: string, subjectName?: string) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [subjectName, setSubjectName] = useState<string>();
   const [resultEvents, setResultEvents] = useState<Appointment[]>([]);
   const [selectedGroups, setSelectedGroups] = useState<Appointment["category"][]>([]);
   const [count, setCount] = useState<number | null>(null);
@@ -47,6 +48,7 @@ export default function DocumentInput({ maxBytes, onActivity, onResult }: {
   function resetResult() {
     setWarnings([]);
     setCount(null);
+    setSubjectName(undefined);
     setResultEvents([]);
     setSelectedGroups([]);
   }
@@ -83,7 +85,8 @@ export default function DocumentInput({ maxBytes, onActivity, onResult }: {
         setError(typeof result.error === "string" ? result.error : "Não foi possível processar o documento.");
         return;
       }
-      const { events, warnings } = documentResult.parse(result);
+      const { events, warnings, subjectName } = documentResult.parse(result);
+      setSubjectName(subjectName);
       setWarnings(warnings);
       setCount(events.length);
       setResultEvents(events);
@@ -150,7 +153,7 @@ export default function DocumentInput({ maxBytes, onActivity, onResult }: {
             <button className="secondary" type="button" onClick={() => setSelectedGroups([...groupCounts.keys()])}>Selecionar todos</button>
             <button className="primary" type="button" disabled={!selectedGroups.length} onClick={() => {
               if (!file) return;
-              onResult(resultEvents.filter((event) => selectedGroups.includes(event.category)), file.name);
+              onResult(resultEvents.filter((event) => selectedGroups.includes(event.category)), file.name, subjectName);
               setResultEvents([]);
               setSelectedGroups([]);
             }}>Revisar selecionados</button>

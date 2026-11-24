@@ -43,6 +43,16 @@ describe("política de datas e revisão", () => {
     expect(resolveDate({ ...baseDate, weekday: 3 }, today)).toBeNull();
   });
 
+  it("aceita um convite informal com quinta, 19hrs e sem horário de término", async () => {
+    const input = "cinema com yasmin quinta 19hrs";
+    const [event] = await extract([{
+      ...entry, title: "Cinema com Yasmin", category: "personal",
+      source: "Cinema com Yasmin  quinta 19hrs", date: { ...tomorrow, kind: "weekday", weekday: 4 }, startTime: "19hrs",
+    }], input);
+    expect(event).toMatchObject({ date: "2026-11-26", startTime: "19:00", endTime: null, source: input });
+    expect(confirmationIssues(event)).toEqual([]);
+  });
+
   it("aceita horário a definir e bloqueia horários inválidos e ambiguidades", async () => {
     const [invalid, unknown, reversed, ambiguous] = await extract([
       { ...entry, startTime: "26:00" },

@@ -2,7 +2,15 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import DocumentInput from "./DocumentInput";
+import AssistantChat from "@/components/agent/AssistantChat";
+import ScheduleEnrichment, { type ApplySchedule } from "@/components/agent/ScheduleEnrichment";
+import SchedulePatterns from "@/components/agent/SchedulePatterns";
+import { agentRequest } from "@/components/agent/api";
+import { applyChanges, type Change, type PatternResponse } from "@/lib/agent/contracts";
+import { bulkSchedule, scheduleGroups, type PatternInput, type SubjectPattern } from "@/lib/agent/schedules";
 import CalendarView from "@/components/calendar/CalendarView";
+import GoogleCalendarConnection from "@/components/integrations/GoogleCalendarConnection";
+import { useGoogleCalendar } from "@/components/integrations/useGoogleCalendar";
 import HelioMascot, { type DocumentMascotActivity, type MascotState } from "@/components/mascot/HelioMascot";
 import EventEditor from "@/components/events/EventEditor";
 import { confirmationIssues, duplicateOf } from "@/lib/events/appointments";
@@ -13,10 +21,15 @@ const CELEBRATION_DURATION_MS = 2_200;
 
 export default function Organizer({ today, documentMaxBytes }: { today: string; documentMaxBytes: number }) {
   const [mode, setMode] = useState<"text" | "document">("text");
+  const [writingMode, setWritingMode] = useState<"assistant" | "quick">("assistant");
+  const [assistantState, setAssistantState] = useState<"idle" | "processing" | "error">("idle");
+  const [patterns, setPatterns] = useState<SubjectPattern[]>([]);
+  const [patternsError, setPatternsError] = useState("");
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<Appointment[]>([]);
-  const [documentBatches, setDocumentBatches] = useState<{ fileName: string; ids: string[] }[]>([]);
+  const [documentBatches, setDocumentBatches] = useState<{ fileName: string; subjectName?: string; ids: string[] }[]>([]);
   const [confirmed, setConfirmed] = useState<Appointment[]>([]);
+  const google = useGoogleCalendar(confirmed);
   const [editing, setEditing] = useState<Appointment | null>(null);
   const [focus, setFocus] = useState<{ date: string } | null>(null);
   const [notice, setNotice] = useState("");
@@ -54,10 +67,31 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
 
   useEffect(() => () => clearTimeout(celebrationTimer.current), []);
 
+  const connectedAccount = google.session?.email;
+  useEffect(() => {
+    let active = true;
+    agentRequest<PatternResponse>().then(({ patterns }) => {
+      if (active) { setPatterns(patterns); setPatternsError(""); }
+    }).catch(() => {
+      if (active) { setPatterns([]); setPatternsError("Não foi possível consultar os horários salvos."); }
+    });
+    return () => { active = false; };
+  }, [connectedAccount]);
+
+  async function savePattern(pattern: PatternInput, id?: string) {
+    const result = await agentRequest<PatternResponse>({ action: "save_pattern", pattern, id });
+    setPatterns(result.patterns);
+  }
+
+  async function deletePattern(id: string) {
+    const result = await agentRequest<PatternResponse>({ action: "delete_pattern", id });
+    setPatterns(result.patterns);
+  }
+
   const mascotState: MascotState = documentState === "processing"
     ? "document-processing"
-    : busy ? "processing"
-    : storageError || (mode === "text" ? error : documentState === "error")
+    : busy || assistantState === "processing" ? "processing"
+    : storageError || (mode === "text" ? error || assistantState === "error" : documentState === "error")
       ? "error"
       : celebration !== null ? "success" : "idle";
 
@@ -85,6 +119,19 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
   const tagSuggestionsId = useId();
   const savedTags = [...new Set(confirmed.flatMap((event) => event.subjectCode ? [event.subjectCode] : []))].sort();
   const pending = drafts.filter((draft) => draft.status === "pending");
+  const groups = documentBatches.flatMap(({ fileName, subjectName, ids }) =>
+    scheduleGroups(pending.filter((event) => ids.includes(event.id)), subjectName || fileName.replace(/\.[^.]+$/, "").slice(0, 160)).map((group) => ({
+      ...group, key: `${ids[0]}:${group.key}`,
+    })));
+  const applySchedule: ApplySchedule = (ids, pattern, includeRevisions) => {
+    setDrafts((current) => {
+      const { changed } = bulkSchedule(current.filter((item) => ids.includes(item.id)), pattern.schedules, includeRevisions, pattern);
+      const changes = new Map(changed.map((event) => [event.id, event]));
+      return current.map((event) => changes.get(event.id) ?? event);
+    });
+    setNotice("Horários preenchidos nos rascunhos. Revise e confirme quando estiverem prontos.");
+  };
+
   const valid = (event: Appointment) => !confirmationIssues(event).length && !duplicateOf(event, confirmed);
 
   async function submit(form: FormEvent<HTMLFormElement>) {
@@ -210,7 +257,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
             <button type="button" aria-pressed={mode === "document"} onClick={() => setMode("document")}>Enviar documento</button>
           </div>
           <div hidden={mode !== "document"}>
-            <DocumentInput maxBytes={documentMaxBytes} onActivity={handleDocumentActivity} onResult={(events, fileName) => {
+            <DocumentInput maxBytes={documentMaxBytes} onActivity={handleDocumentActivity} onResult={(events, fileName, subjectName) => {
               const fresh: Appointment[] = [];
               for (const event of events) {
                 const existing = [...confirmed, ...pending, ...fresh];
@@ -222,14 +269,34 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
                 setNotice("Os compromissos deste envio já estão na agenda ou em revisão.");
                 return;
               }
-              setDocumentBatches((current) => [...current, { fileName, ids: fresh.map((event) => event.id) }]);
+              setDocumentBatches((current) => [...current, { fileName, subjectName, ids: fresh.map((event) => event.id) }]);
               setDrafts((current) => [...current.filter((event) => event.status === "pending"), ...fresh]);
             }} />
           </div>
-          <form hidden={mode !== "text"} onSubmit={submit} aria-busy={busy}>
-            <label htmlFor="request">O que você quer organizar?</label>
+          <div hidden={mode !== "text"}>
+            <div className="assistant-writing-mode" role="group" aria-label="Modo de escrita">
+              <button className="secondary" type="button" aria-pressed={writingMode === "assistant"} onClick={() => setWritingMode("assistant")}>Assistente</button>
+              <button className="secondary" type="button" aria-pressed={writingMode === "quick"} onClick={() => setWritingMode("quick")}>Extração rápida</button>
+            </div>
+            <div hidden={writingMode !== "assistant"}>
+              <AssistantChat key={connectedAccount || "local"} calendarId={google.calendar?.id}
+                groups={groups.slice(0, 15).map(({ name, code, days, missing }) => ({ name, code, days, missing }))}
+                onActivity={setAssistantState}
+                onApply={(changes: Change[]) => {
+                  const saved = changeCalendar((current) => applyChanges(current, changes));
+                  if (saved) {
+                    const first = changes.find((change) => change.kind !== "delete");
+                    if (first?.event.date) setFocus({ date: first.event.date });
+                    celebrate();
+                  }
+                  return saved;
+                }} />
+            </div>
+          </div>
+          <form hidden={mode !== "text" || writingMode !== "quick"} onSubmit={submit} aria-busy={busy}>
+            <label htmlFor="request">Texto para extrair compromissos</label>
             <textarea id="request" rows={4} value={text} maxLength={maxInput} required disabled={busy}
-              placeholder="Ex.: Tenho reunião amanhã às 10h e dentista às 16h."
+              placeholder="Me conta aqui :D"
               onChange={(event) => setText(event.target.value)} />
             <button className="primary submit" disabled={busy || !text.trim()}>
               {busy ? "Identificando compromissos…" : "Identificar compromissos"}
@@ -241,6 +308,9 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
             {mode === "text" && error && <p role="alert">{error}</p>}
             {storageError && <p role="alert">{storageError}</p>}
           </div>
+          <GoogleCalendarConnection google={google} events={confirmed} />
+          <SchedulePatterns key={connectedAccount || "local"} patterns={patterns} onSave={savePattern} onDelete={deletePattern} />
+          {patternsError && <p className="feedback" role="alert">{patternsError}</p>}
           {pending.length > 0 && <section className="review" aria-labelledby="review-heading">
             <div className="review-heading">
               <h2 id="review-heading">Para revisar</h2>
@@ -262,6 +332,9 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
                 ))}>Usar {tag} nos demais deste envio</button>
               </div>;
             })}
+            {groups.filter((group) => group.missing > 0).map((group) => (
+              <ScheduleEnrichment key={group.key} group={group} patterns={patterns} onSave={savePattern} onApply={applySchedule} />
+            ))}
             <div className="review-list">{pending.map((event) => <EventEditor key={event.id} event={event} tagSuggestionsId={tagSuggestionsId} duplicate={duplicateOf(event, confirmed)}
               onChange={(updated) => setDrafts((current) => current.map((item) => item.id === updated.id ? updated : item))}
               onSave={() => confirm([event])}
@@ -270,7 +343,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
               ))} />)}</div>
           </section>}
         </section>
-        <CalendarView events={confirmed} today={today} focus={focus} onSelect={openEvent}
+        <CalendarView google={google} events={confirmed} today={today} focus={focus} onSelect={openEvent}
           onClear={clearCalendar} storageError={storageError} />
       </main>
       <datalist id={tagSuggestionsId}>

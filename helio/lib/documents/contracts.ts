@@ -14,6 +14,7 @@ export type DocumentContext = z.infer<typeof documentContext>;
 export const documentResult = z.object({
   events: z.array(eventSchema),
   warnings: z.array(z.string()),
+  subjectName: z.string().max(160).optional(),
 });
 
 export const acceptedDocuments = ".pdf,.txt,.md,.markdown";

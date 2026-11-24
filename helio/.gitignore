@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Sessões e vínculos locais do Google Calendar
+/.helio-data/

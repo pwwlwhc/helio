@@ -35,6 +35,22 @@ export function appointmentTitle(event: Appointment): string {
   return event.subjectCode && title ? `${event.subjectCode} - ${title}` : title;
 }
 
+function literalTextSource(input: string, source: string): string | undefined {
+  if (!source) return undefined;
+  if (input.includes(source)) return source;
+  const words = source.split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(words.join("\\s+"), "iu").exec(input)?.[0];
+}
+
+function normalizeClock(value: string | null): string | null {
+  if (value === null) return null;
+  const input = value.trim();
+  const written = /^(\d{1,2})\s*h(?:r(?:s)?)?\s*([0-5]\d)?\.?$/i.exec(input)
+    ?? /^(\d{1,2}):([0-5]\d)(?::00)?$/.exec(input);
+  const candidate = written ? `${written[1].padStart(2, "0")}:${written[2] ?? "00"}` : input;
+  return clockTime.safeParse(candidate).data ?? null;
+}
+
 export function normalizeExtraction(
   extraction: Extraction, input: string, today: string, timeZone: string,
   document?: { fileName: string; page: number | null; year?: number; semester?: "1" | "2"; subjectCode?: string },
@@ -42,8 +58,12 @@ export function normalizeExtraction(
   if (extraction.events.length > maxEvents) throw new Error("invalid_output");
 
   return extraction.events.map((event) => {
-    const source = event.source.trim();
-    const verified = Boolean(source && input.includes(source));
+    const proposedSource = event.source.trim();
+    const literalSource = document
+      ? (input.includes(proposedSource) && proposedSource ? proposedSource : undefined)
+      : literalTextSource(input, proposedSource);
+    const source = literalSource ?? proposedSource;
+    const verified = literalSource !== undefined;
     if ((!verified && !document) || !event.title.trim() || event.title.length > 160) {
       throw new Error("invalid_output");
     }
@@ -57,9 +77,11 @@ export function normalizeExtraction(
     const yearConflict = document?.year && reference?.year != null && document.year !== reference.year;
     const semesterConflict = document?.semester && reference?.month &&
       (document.semester === "1" ? reference.month > 6 : reference.month <= 6);
-    const badTime = [event.startTime, event.endTime, event.dueTime]
-      .some((time) => time !== null && !clockTime.safeParse(time).success);
-    const time = (value: string | null) => clockTime.safeParse(value).data ?? null;
+    const startTime = normalizeClock(event.startTime);
+    const endTime = normalizeClock(event.endTime);
+    const dueTime = normalizeClock(event.dueTime);
+    const badTime = (event.startTime !== null && startTime === null) ||
+      (event.endTime !== null && endTime === null) || (event.dueTime !== null && dueTime === null);
     const ambiguity = [
       event.ambiguity?.trim(),
       document && !verified ? "O trecho proposto não foi localizado no texto extraído. Confira o documento." : null,
@@ -84,9 +106,9 @@ export function normalizeExtraction(
       }] } : {}),
       id: crypto.randomUUID(),
       date,
-      startTime: time(event.startTime),
-      endTime: time(event.endTime),
-      dueTime: time(event.dueTime),
+      startTime,
+      endTime,
+      dueTime,
       ambiguity: ambiguity || null,
       timeZone,
       status: "pending",

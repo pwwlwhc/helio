@@ -50,7 +50,7 @@ button:disabled { opacity: .55; }
   width: var(--mascot-size);
   aspect-ratio: 1;
 }
-.helio-mascot--brand { --mascot-size: 150px; translate: 0 20px; }
+.helio-mascot--brand { --mascot-size: 150px; translate: 0 10px; }
 .helio-mascot--assistant { --mascot-size: 0px; }
 .helio-mascot img {
   position: absolute;
@@ -231,6 +231,10 @@ dialog {
 dialog::backdrop { background: rgb(37 32 20 / .44); }
 dialog .event-editor { margin: 13px 0; }
 
+@media (min-width: 851px) {
+  .workspace > .calendar-panel { margin-block-start: -76px; }
+}
+
 @media (max-width: 850px) {
   .workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .brand-bar { min-height: 68px; }
@@ -308,3 +312,90 @@ dialog .event-editor { margin: 13px 0; }
 .document-groups label { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .document-groups input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--focus); }
 .document-tag-action { display: grid; justify-items: start; gap: 5px; font-size: .82rem; color: var(--muted); overflow-wrap: anywhere; }
+
+.google-integration {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  font-size: .83rem;
+}
+
+.google-integration > summary { cursor: pointer; padding: 7px 10px; font-weight: 650; }
+.google-integration > summary span { margin-inline-start: 8px; color: #346952; font-weight: 500; }
+.google-content { display: grid; gap: 9px; padding: 0 10px 10px; }
+.google-account, .google-description { overflow-wrap: anywhere; white-space: pre-wrap; }
+.google-controls { display: flex; flex-wrap: wrap; gap: 7px; align-items: end; }
+.google-calendar-field { min-width: min(150px, 100%); flex: 1; }
+.google-publish summary { cursor: pointer; }
+.google-event-list { display: grid; gap: 7px; max-height: 310px; overflow: auto; margin: 8px 0; }
+.google-event-list li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+.google-event-list p { font-size: .78rem; }
+.google-actions, .google-check { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.google-check input { width: auto; margin: 0; }
+.google-confirm { display: grid; gap: 10px; }
+.google-confirm h2 { font-size: 1rem; font-weight: 690; }
+.calendar-origin { display: block; opacity: .9; font-size: .85em; }
+
+.google-sync-action { margin-top: 8px; }
+
+.assistant-writing-mode { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.assistant-writing-mode button[aria-pressed="true"] { background: var(--soft); border-color: var(--line-strong); }
+.agent-chat {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.agent-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 190px;
+  max-height: 420px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.agent-composer {
+  display: flex;
+  align-items: end;
+  gap: 7px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.agent-composer textarea { flex: 1; margin: 0; min-height: 44px; max-height: 140px; font-size: .85rem; }
+.agent-composer button { min-height: 44px; }
+.agent-greeting, .agent-progress { align-self: flex-start; }
+.agent-progress { color: var(--muted); }
+.agent-thread article { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.agent-user, .agent-answer, .agent-proposal, .schedule-enrichment {
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: .85rem;
+  background: var(--surface);
+}
+.agent-user { background: var(--soft); justify-self: end; max-width: 90%; white-space: pre-wrap; }
+.agent-answer { display: grid; gap: 8px; white-space: pre-wrap; }
+.agent-answer summary { cursor: pointer; color: var(--muted); }
+.agent-results, .agent-proposal ul, .schedule-preview ul { display: grid; gap: 4px; }
+.agent-results li { padding: 5px 7px; border-inline-start: 2px solid var(--line-strong); background: var(--panel); }
+.agent-proposal { display: grid; gap: 6px; }
+.agent-proposal h3, .schedule-enrichment h3 { font-weight: 680; }
+.schedule-enrichment, .schedule-enrichment form, .schedule-preview { display: grid; gap: 8px; }
+.schedule-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }

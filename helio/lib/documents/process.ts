@@ -7,6 +7,7 @@ import { documentBlocks, splitBlock } from "./blocks";
 import type { DocumentContext } from "./contracts";
 import { extractDocument } from "./extract";
 import { documentLimits } from "./limits";
+import { documentReferenceYear, documentSubjectName } from "./reference-year";
 import { anchorScheduleEvent } from "./schedule";
 
 const extractBlock = structuredOutput(documentExtractionSchema, documentPrompt, 0);
@@ -50,6 +51,8 @@ export async function processDocument(
   });
 
   const { referenceDate, timeZone } = referenceContext(options);
+  const year = context.year ?? documentReferenceYear(pages);
+  const extractionContext = { ...context, year };
   const blocks = documentBlocks(pages);
   const provider = options.provider ?? configuredProvider();
   const warnings: string[] = [];
@@ -85,12 +88,12 @@ export async function processDocument(
     let failure: string | undefined;
     try {
       const extraction = await extractBlock({ text: block.text, page: block.page, heading: block.heading,
-        table: Boolean(block.rows), context, timeZone }, { ...options, signal, provider, onUsage });
+        table: Boolean(block.rows), context: extractionContext, timeZone }, { ...options, signal, provider, onUsage });
       overflow = extraction.overflow || extraction.events.length > maxEvents ||
         (extraction.events.length === maxEvents && !block.rows);
       const candidates = extraction.events.slice(0, maxEvents);
       const document = { fileName: file.name.slice(0, 255), page: block.page,
-        year: context.year, semester: context.semester, subjectCode: context.subjectCode };
+        year, semester: context.semester, subjectCode: context.subjectCode };
       const rows = block.rows;
       if (rows) {
         const seen = new Map<number, { start: number; end: number; event: Appointment; independent: boolean }[]>();
@@ -161,5 +164,5 @@ export async function processDocument(
     latencyMs: Math.round(performance.now() - inferenceStart), calls, processed, failures,
     skipped, appointments: events.length, totalTokens: tokens,
   });
-  return { events, warnings, calls };
+  return { events, warnings, calls, subjectName: documentSubjectName(pages) };
 }

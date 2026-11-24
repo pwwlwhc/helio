@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "../app/api/documents/route";
 import { splitPage, documentBlocks } from "../lib/documents/blocks";
 import { extractDocument } from "../lib/documents/extract";
+import { documentReferenceYear } from "../lib/documents/reference-year";
 import { processDocument } from "../lib/documents/process";
 import { ExtractionError } from "../lib/ai/provider";
 import { eventSchema, type Extraction } from "../lib/events/schema";
@@ -270,5 +271,32 @@ describe("cronogramas tabulares", () => {
     expect(retried.calls).toBe(3);
     expect(retried.events).toHaveLength(3);
     expect(retried.warnings).toEqual([]);
+  });
+});
+
+
+describe("ano de referência de um documento", () => {
+  it("usa o ano rotulado no documento inteiro e ignora anos sem rótulo ou conflitantes", () => {
+    const assessment = { page: 2, text: "Prova 1   03/09   20" };
+    expect(documentReferenceYear([{ page: 1, text: "Semestre: 2º | Ano: 2026" }, assessment])).toBe(2026);
+    expect(documentReferenceYear([{ page: 1, text: "Publicado em 2025" }, assessment])).toBeUndefined();
+    expect(documentReferenceYear([{ page: 1, text: "Ano: 2026" }, { page: 2, text: "Ano letivo: 2025" }])).toBeUndefined();
+  });
+
+  it("resolve dia e mês com o ano indicado fora do bloco enviado à IA", async () => {
+    const source = "Prova 1   03/09   20";
+    const file = new File([`Plano de ensino · Ano: 2026\n${"Apresentação da disciplina.\n".repeat(150)}${source}`], "plano.txt");
+    const generate = vi.fn(async ({ input }: { input: string }) => {
+      const { text, context } = JSON.parse(input);
+      expect(context.year).toBe(2026);
+      if (!text.includes(source)) return mock([]);
+      expect(text).not.toContain("Ano: 2026");
+      return mock([{ ...base, title: "Prova 1", kind: "unknown", startTime: null, source,
+        date: { ...date, day: 3, month: 9 } }]);
+    });
+    const result = await processDocument(file, {}, { provider: { generate }, now, timeZone, limits });
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0].date).toBe("2026-09-03");
+    expect(confirmationIssues(result.events[0])).toEqual([]);
   });
 });

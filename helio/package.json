@@ -9,12 +9,15 @@
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit --incremental false",
-    "eval:llm": "vitest run --config vitest.eval.config.mjs"
+    "eval:llm": "vitest run --config vitest.eval.config.mjs",
+    "eval:agent": "vitest run --config vitest.agent.config.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.21",
     "@fullcalendar/daygrid": "^6.1.21",
     "@fullcalendar/react": "^6.1.21",
+    "@js-temporal/polyfill": "0.5.1",
+    "google-auth-library": "11.3.4",
     "next": "16.4.6",
     "openai": "6.34.0",
     "pdfjs-dist": "6.5.438",
