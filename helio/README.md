@@ -1,6 +1,6 @@
 # Hélio
 
-Agenda pessoal que transforma texto livre em compromissos para revisão. Escreva, por exemplo, “Tenho prova de álgebra na próxima quinta-feira às 14h e dentista amanhã às 16h”. Depois de confirmar os rascunhos, você pode abrir, editar ou excluir os compromissos na agenda mensal.
+Agenda pessoal que transforma texto livre em compromissos para revisão. Escreva, por exemplo, “Tenho prova de algoritmos na próxima quinta-feira às 14h e dentista amanhã às 16h”. Depois de confirmar os rascunhos, você pode abrir, editar ou excluir os compromissos na agenda mensal.
 
 ## Executar localmente
 
