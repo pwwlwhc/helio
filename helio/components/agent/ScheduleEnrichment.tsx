@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { bulkSchedule, editablePattern, minutes, patternInput, weekdayNames, type PatternInput, type SubjectPattern } from "@/lib/agent/schedules";
+import { bulkSchedule, minutes, weekdayNames, type PatternInput } from "@/lib/agent/schedules";
 import type { Appointment } from "@/lib/events/schema";
 import { agentRequest } from "./api";
 
@@ -13,9 +13,8 @@ function labelDays(days: number[]) {
   return new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" }).format(days.map((day) => weekdayNames[day]));
 }
 
-export default function ScheduleEnrichment({ group, patterns, onSave, onApply }: {
-  group: ScheduleGroup; patterns: SubjectPattern[];
-  onSave: (pattern: PatternInput) => Promise<void>;
+export default function ScheduleEnrichment({ group, onApply }: {
+  group: ScheduleGroup;
   onApply: ApplySchedule;
 }) {
   const [answer, setAnswer] = useState("");
@@ -25,12 +24,7 @@ export default function ScheduleEnrichment({ group, patterns, onSave, onApply }:
   const [includeRevisions, setIncludeRevisions] = useState(false);
   const [busy, setBusy] = useState(false);
   const frequent = group.frequent.length ? group.frequent.map(([day]) => day) : [...group.days].sort();
-  const suggestions = patterns.filter((pattern) =>
-    (group.code ? pattern.code.toUpperCase() === group.code.toUpperCase() : pattern.name.toLowerCase() === group.name.toLowerCase()) &&
-    pattern.from <= group.until && pattern.until >= group.from &&
-    pattern.schedules.some((item) => group.days.includes(item.day)));
   const preview = proposal && bulkSchedule(group.events, proposal.schedules, includeRevisions, proposal);
-  const canSave = proposal && patternInput.safeParse(proposal).success;
 
   async function interpret(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,24 +57,9 @@ export default function ScheduleEnrichment({ group, patterns, onSave, onApply }:
     if (proposal && preview?.changed.length) onApply(group.events.map((event) => event.id), proposal, includeRevisions);
   }
 
-  async function saveAndApply() {
-    if (!proposal || !canSave || !preview?.changed.length || busy) return;
-    setBusy(true);
-    try {
-      await onSave(proposal);
-      apply();
-    } catch (err) {
-      setIssue(err instanceof Error ? err.message : "Não foi possível salvar o padrão.");
-    } finally { setBusy(false); }
-  }
-
   return <section className="schedule-enrichment" aria-label="Horários em lote">
     <h3>Horários de {group.code || group.name}</h3>
     <p>Encontrei {group.missing} {group.missing === 1 ? "aula sem horário" : "aulas sem horário"}. Qual é o horário habitual {frequent.length === 1 ? "desse dia" : "desses dias"} ({labelDays(frequent)})?</p>
-    {suggestions.map((item) => <button key={item.id} type="button" className="secondary"
-      onClick={() => { setProposal(editablePattern(item)); setIssue(""); }}>
-      Ver horário salvo de {item.code || item.name}
-    </button>)}
     <form onSubmit={interpret}>
       <label>Horários das aulas
         <input value={answer} maxLength={2000} placeholder="Terça e quinta, das 14h às 15h40" onChange={(event) => setAnswer(event.target.value)} />
@@ -108,7 +87,6 @@ export default function ScheduleEnrichment({ group, patterns, onSave, onApply }:
         </label>
       </div>
       <div className="event-actions">
-        <button className="secondary" type="button" disabled={!preview.changed.length || !canSave || busy} onClick={() => void saveAndApply()}>Aplicar e salvar padrão</button>
         <button className="primary" type="button" disabled={!preview.changed.length || busy} onClick={apply}>Aplicar horários</button>
       </div>
     </div>}

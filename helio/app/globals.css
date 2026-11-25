@@ -210,6 +210,12 @@ textarea::placeholder { color: var(--muted); }
 .calendar-panel .fc-toolbar-title::first-letter { text-transform: uppercase; }
 .calendar-panel .fc-button { font-size: .82rem; }
 .calendar-panel .fc-col-header-cell-cushion, .calendar-panel .fc-daygrid-day-number { padding: 5px; font-size: .83rem; }
+.calendar-panel .fc :is(.fc-day-sat, .fc-day-sun):not(.fc-day-other, .fc-day-today) {
+  background-color: var(--soft);
+}
+.calendar-panel .fc .fc-daygrid-day.calendar-holiday:not(.fc-day-today) { background-color: #fff2e1; }
+.calendar-panel .fc .calendar-holiday .fc-daygrid-day-number { color: #8a391e; font-weight: 700; }
+.calendar-holiday-label { margin-inline-end: .3em; font-size: .7em; }
 .calendar-panel .fc-daygrid-day-frame { min-height: clamp(53px, min(7vw, 10vh), 108px); }
 .calendar-panel .fc-event { cursor: pointer; font-size: .75rem; }
 .calendar-legend { display: flex; gap: 8px 13px; flex-wrap: wrap; margin-top: 16px; color: var(--muted); font-size: .75rem; }

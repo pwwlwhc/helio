@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import ptBrLocale from "@fullcalendar/core/locales/pt-br";
+import { brazilianHoliday } from "@/lib/dates/brazilian-holidays";
 import { calendarEvent, calendarLegend } from "@/lib/events/appointments";
 import type { useGoogleCalendar } from "@/components/integrations/useGoogleCalendar";
 import type { GoogleDisplayEvent } from "@/lib/google/contracts";
@@ -119,6 +120,14 @@ export default function CalendarView({
         buttonText={{ today: "Hoje" }}
         titleFormat={{ month: "long", year: "numeric" }}
         dayHeaderFormat={{ weekday: "short" }}
+        dayCellClassNames={({ date, isOther }) => !isOther && brazilianHoliday(date) ? ["calendar-holiday"] : []}
+        dayCellContent={({ date, dayNumberText }) => {
+          const holiday = brazilianHoliday(date);
+          return holiday ? <>
+            <span className="calendar-holiday-label" title={holiday} aria-label={holiday}>Feriado</span>
+            {dayNumberText}
+          </> : dayNumberText;
+        }}
         showNonCurrentDates={false}
         fixedWeekCount={false}
         height="auto"

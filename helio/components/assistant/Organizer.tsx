@@ -4,10 +4,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import DocumentInput from "./DocumentInput";
 import AssistantChat from "@/components/agent/AssistantChat";
 import ScheduleEnrichment, { type ApplySchedule } from "@/components/agent/ScheduleEnrichment";
-import SchedulePatterns from "@/components/agent/SchedulePatterns";
-import { agentRequest } from "@/components/agent/api";
-import { applyChanges, type Change, type PatternResponse } from "@/lib/agent/contracts";
-import { bulkSchedule, scheduleGroups, type PatternInput, type SubjectPattern } from "@/lib/agent/schedules";
+import { applyChanges, type Change } from "@/lib/agent/contracts";
+import { bulkSchedule, scheduleGroups } from "@/lib/agent/schedules";
 import CalendarView from "@/components/calendar/CalendarView";
 import GoogleCalendarConnection from "@/components/integrations/GoogleCalendarConnection";
 import { useGoogleCalendar } from "@/components/integrations/useGoogleCalendar";
@@ -23,8 +21,6 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
   const [mode, setMode] = useState<"text" | "document">("text");
   const [writingMode, setWritingMode] = useState<"assistant" | "quick">("assistant");
   const [assistantState, setAssistantState] = useState<"idle" | "processing" | "error">("idle");
-  const [patterns, setPatterns] = useState<SubjectPattern[]>([]);
-  const [patternsError, setPatternsError] = useState("");
   const [text, setText] = useState("");
   const [drafts, setDrafts] = useState<Appointment[]>([]);
   const [documentBatches, setDocumentBatches] = useState<{ fileName: string; subjectName?: string; ids: string[] }[]>([]);
@@ -66,27 +62,6 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
   }, [editing]);
 
   useEffect(() => () => clearTimeout(celebrationTimer.current), []);
-
-  const connectedAccount = google.session?.email;
-  useEffect(() => {
-    let active = true;
-    agentRequest<PatternResponse>().then(({ patterns }) => {
-      if (active) { setPatterns(patterns); setPatternsError(""); }
-    }).catch(() => {
-      if (active) { setPatterns([]); setPatternsError("Não foi possível consultar os horários salvos."); }
-    });
-    return () => { active = false; };
-  }, [connectedAccount]);
-
-  async function savePattern(pattern: PatternInput, id?: string) {
-    const result = await agentRequest<PatternResponse>({ action: "save_pattern", pattern, id });
-    setPatterns(result.patterns);
-  }
-
-  async function deletePattern(id: string) {
-    const result = await agentRequest<PatternResponse>({ action: "delete_pattern", id });
-    setPatterns(result.patterns);
-  }
 
   const mascotState: MascotState = documentState === "processing"
     ? "document-processing"
@@ -279,7 +254,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
               <button className="secondary" type="button" aria-pressed={writingMode === "quick"} onClick={() => setWritingMode("quick")}>Extração rápida</button>
             </div>
             <div hidden={writingMode !== "assistant"}>
-              <AssistantChat key={connectedAccount || "local"} calendarId={google.calendar?.id}
+              <AssistantChat key={google.session?.email || "local"} calendarId={google.calendar?.id}
                 groups={groups.slice(0, 15).map(({ name, code, days, missing }) => ({ name, code, days, missing }))}
                 onActivity={setAssistantState}
                 onApply={(changes: Change[]) => {
@@ -309,8 +284,6 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
             {storageError && <p role="alert">{storageError}</p>}
           </div>
           <GoogleCalendarConnection google={google} events={confirmed} />
-          <SchedulePatterns key={connectedAccount || "local"} patterns={patterns} onSave={savePattern} onDelete={deletePattern} />
-          {patternsError && <p className="feedback" role="alert">{patternsError}</p>}
           {pending.length > 0 && <section className="review" aria-labelledby="review-heading">
             <div className="review-heading">
               <h2 id="review-heading">Para revisar</h2>
@@ -333,7 +306,7 @@ export default function Organizer({ today, documentMaxBytes }: { today: string; 
               </div>;
             })}
             {groups.filter((group) => group.missing > 0).map((group) => (
-              <ScheduleEnrichment key={group.key} group={group} patterns={patterns} onSave={savePattern} onApply={applySchedule} />
+              <ScheduleEnrichment key={group.key} group={group} onApply={applySchedule} />
             ))}
             <div className="review-list">{pending.map((event) => <EventEditor key={event.id} event={event} tagSuggestionsId={tagSuggestionsId} duplicate={duplicateOf(event, confirmed)}
               onChange={(updated) => setDrafts((current) => current.map((item) => item.id === updated.id ? updated : item))}
